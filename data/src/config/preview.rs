@@ -309,6 +309,7 @@ impl Card {
 #[derive(Debug, Clone, Deserialize, Default)]
 #[serde(rename_all = "kebab-case")]
 pub enum ImageAnimation {
+    AnimateOnDisplay,
     #[default]
     AnimateOnHover,
     AnimateOnPreviewAction,
@@ -388,6 +389,10 @@ impl Image {
 
     pub fn can_animate(&self) -> bool {
         !matches!(self.animation, ImageAnimation::Disabled)
+    }
+
+    pub fn animate_on_display(&self) -> bool {
+        matches!(self.animation, ImageAnimation::AnimateOnDisplay)
     }
 
     pub fn animate_on_hover(&self) -> bool {

@@ -4,6 +4,7 @@ use iced::widget::{column, container, stack, text};
 use iced::{ContentFit, Fill, Padding};
 
 use super::Element;
+use crate::widget::animated_image::request::{PlaybackTrigger, Request};
 use crate::widget::{animated_image, image};
 use crate::{Theme, font, theme};
 
@@ -11,7 +12,7 @@ pub fn preview_card_parts<'a, M: 'a>(
     preview: &'a preview::Card,
     config: &'a Config,
     theme: &'a Theme,
-    on_hover: Option<fn(animated_image::hover::Request) -> M>,
+    on_request: Option<fn(Request) -> M>,
 ) -> (Element<'a, M>, Element<'a, M>, Option<Element<'a, M>>) {
     let preview::Card {
         image: card_image,
@@ -46,7 +47,9 @@ pub fn preview_card_parts<'a, M: 'a>(
             card_image,
             config.preview.card.round_image_corners,
             ContentFit::ScaleDown,
-            on_hover.filter(|_| config.preview.image.animate_on_hover()),
+            on_request.zip(PlaybackTrigger::from_config(
+                &config.preview.image.animation,
+            )),
         ))
         .padding(Padding::default().top(8))
         .height(Fit.max(config.preview.card.image_max_height))
@@ -60,12 +63,12 @@ pub fn preview_content<'a, M: 'a>(
     preview: &'a Preview,
     config: &'a Config,
     theme: &'a Theme,
-    on_hover: Option<fn(animated_image::hover::Request) -> M>,
+    on_request: Option<fn(Request) -> M>,
 ) -> Element<'a, M> {
     match preview {
         Preview::Card(preview) => {
             let (title, description, image) =
-                preview_card_parts(preview, config, theme, on_hover);
+                preview_card_parts(preview, config, theme, on_request);
 
             container(
                 column![title, description, image]
@@ -80,7 +83,9 @@ pub fn preview_content<'a, M: 'a>(
             img,
             config.preview.image.round_corners,
             ContentFit::ScaleDown,
-            on_hover.filter(|_| config.preview.image.animate_on_hover()),
+            on_request.zip(PlaybackTrigger::from_config(
+                &config.preview.image.animation,
+            )),
         ))
         .width(Fit.max(config.preview.image.max_width))
         .height(Fit.max(config.preview.image.max_height))
@@ -88,24 +93,27 @@ pub fn preview_content<'a, M: 'a>(
     }
 }
 
+type OnRequest<M> = (fn(Request) -> M, PlaybackTrigger);
+
 fn preview_image<'a, M: 'a>(
     data: &'a data::Image,
     round_corners: bool,
     content_fit: ContentFit,
-    on_hover: Option<fn(animated_image::hover::Request) -> M>,
+    request: Option<OnRequest<M>>,
 ) -> Element<'a, M> {
     let image = image::from_data(data, round_corners, content_fit);
     if matches!(
         data.format,
         data::image::Format::Raster(::image::ImageFormat::Gif)
     ) {
-        let image = if let Some(on_hover) = on_hover {
-            animated_image::on_hover(
+        let image = if let Some((on_request, trigger)) = request {
+            animated_image::on_request(
                 &data.path,
                 image,
-                on_hover,
+                on_request,
                 round_corners,
                 content_fit,
+                trigger,
             )
         } else {
             image

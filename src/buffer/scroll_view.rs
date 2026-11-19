@@ -75,7 +75,7 @@ pub enum Message {
     Link(message::Link),
     OpenUrl(String),
     ImagePreview(Image),
-    AnimatePreview(crate::widget::animated_image::hover::Request),
+    AnimatePreview(crate::widget::animated_image::request::Request),
     ScrollTo(keyed::Hit),
     ScrollToMissed(keyed::Key),
     ScrollToTop,
