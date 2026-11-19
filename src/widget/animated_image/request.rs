@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 
+use data::config::preview::ImageAnimation;
 use futures::channel::oneshot;
 use futures::future::{FutureExt, Shared};
 use iced::{Event, Rectangle, Task, mouse, window};
@@ -63,6 +64,23 @@ impl Default for State {
     }
 }
 
+#[derive(Debug, Copy, Clone)]
+pub enum PlaybackTrigger {
+    Hover,
+    Display,
+}
+
+impl PlaybackTrigger {
+    pub fn from_config(animation: &ImageAnimation) -> Option<Self> {
+        match animation {
+            ImageAnimation::AnimateOnHover => Some(Self::Hover),
+            ImageAnimation::AnimateOnDisplay => Some(Self::Display),
+            ImageAnimation::AnimateOnPreviewAction
+            | ImageAnimation::Disabled => None,
+        }
+    }
+}
+
 impl State {
     pub fn id(&self, path: &Path) -> Option<Uuid> {
         if self.source.as_deref() == Some(path)
@@ -85,6 +103,7 @@ impl State {
         bounds: Rectangle,
         cursor: mouse::Cursor,
         viewport: &Rectangle,
+        trigger: PlaybackTrigger,
     ) -> Option<Request> {
         match event {
             Event::Window(window::Event::Unfocused) => self.focused = false,
@@ -97,13 +116,20 @@ impl State {
             self.source = Some(path.to_owned());
         }
 
-        let hovered = self.focused
-            && !matches!(event, Event::Mouse(mouse::Event::CursorLeft))
-            && viewport
-                .intersection(&bounds)
-                .is_some_and(|visible| cursor.is_over(visible));
+        let active = match trigger {
+            PlaybackTrigger::Display => {
+                self.focused && viewport.intersects(&bounds)
+            }
+            PlaybackTrigger::Hover => {
+                self.focused
+                    && !matches!(event, Event::Mouse(mouse::Event::CursorLeft))
+                    && viewport
+                        .intersection(&bounds)
+                        .is_some_and(|visible| cursor.is_over(visible))
+            }
+        };
 
-        if !hovered {
+        if !active {
             self.playback = Playback::Idle;
         } else if matches!(self.playback, Playback::Idle) {
             let id = Uuid::now_v7();

@@ -16,7 +16,7 @@ use super::{Element, decorate};
 use crate::Theme;
 use crate::widget::Renderer;
 
-pub mod hover;
+pub mod request;
 
 #[derive(Default)]
 struct State {
@@ -24,7 +24,7 @@ struct State {
     // Keep the last frame on screen when playback stops.
     frame: Option<(Id, Allocation)>,
     dimensions: Option<(Id, Size<u32>)>,
-    hover: hover::State,
+    request: request::State,
     pending: Option<oneshot::Sender<Connection>>,
     receiver: Option<mpsc::Receiver<Command>>,
 }
@@ -83,7 +83,11 @@ impl Connection {
 
 enum Playback<'a, Message> {
     Preview(Uuid),
-    Hover(&'a Path, fn(hover::Request) -> Message),
+    Request(
+        &'a Path,
+        fn(request::Request) -> Message,
+        request::PlaybackTrigger,
+    ),
 }
 
 impl<Message> Copy for Playback<'_, Message> {}
@@ -98,7 +102,7 @@ impl<Message> Playback<'_, Message> {
     fn id(&self, state: &State) -> Option<Uuid> {
         match self {
             Self::Preview(id) => Some(*id),
-            Self::Hover(path, _) => state.hover.id(path),
+            Self::Request(path, _, _) => state.request.id(path),
         }
     }
 }
@@ -159,17 +163,18 @@ pub fn view<'a, Message: 'a>(
     )
 }
 
-pub fn on_hover<'a, Message: 'a>(
+pub fn on_request<'a, Message: 'a>(
     path: &'a Path,
     still: Element<'a, Message>,
-    on_start: fn(hover::Request) -> Message,
+    on_start: fn(request::Request) -> Message,
     round_corners: bool,
     content_fit: ContentFit,
+    trigger: request::PlaybackTrigger,
 ) -> Element<'a, Message> {
     viewer(
         still,
         Handle::from_path(path),
-        Playback::Hover(path, on_start),
+        Playback::Request(path, on_start, trigger),
         round_corners,
         content_fit,
     )
@@ -242,13 +247,15 @@ fn viewer<'a, Message: 'a>(
                   renderer: &iced::Renderer,
                   shell: &mut Shell<'_, Message>,
                   viewport: &Rectangle| {
-                if let Playback::Hover(path, on_start) = update_playback
-                    && let Some(request) = state.hover.update(
+                if let Playback::Request(path, on_start, trigger) =
+                    update_playback
+                    && let Some(request) = state.request.update(
                         path,
                         event,
                         layout.bounds(),
                         cursor,
                         viewport,
+                        trigger,
                     )
                 {
                     shell.publish(on_start(request));
@@ -318,7 +325,7 @@ fn viewer<'a, Message: 'a>(
                     Some(Action::Failed) => {
                         state.pending = None;
                         state.receiver = None;
-                        state.hover.failed();
+                        state.request.failed();
                     }
                     None => {}
                 }
